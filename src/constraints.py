@@ -1,0 +1,151 @@
+def build_session_map(problem):
+    sessions = problem["sessions"]
+
+    sessions_map = {
+        session.session_id: session
+        for session in sessions
+    }
+
+    return sessions_map
+
+def build_course_curricula_map(problem):
+    curricula = problem["curricula"]
+    course_curricula_map = {}
+    
+    for _, row in curricula.iterrows():
+        group_id = row["group_id"]
+        course_list = row["course_list"]
+
+        for course_id in course_list:
+            if course_id not in course_curricula_map:
+                course_curricula_map[course_id] = []
+
+            course_curricula_map[course_id].append(group_id)
+
+    return course_curricula_map
+
+def check_room_occupancy(chromosome):
+    used_room_slots = set()
+    violations = 0
+
+    for gene in chromosome.genes:
+        key = (gene.day, gene.period, gene.room_id)
+
+        if key in used_room_slots:
+            violations += 1
+        else:
+            used_room_slots.add(key)
+
+    return violations
+
+def check_lecturer_conflict(chromosome,sessions_map):
+    used_lecturer_slots = set()
+    violations = 0
+    
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        lecturer_id = session.lecturer_id 
+        
+        key = (gene.day, gene.period, lecturer_id)
+        
+        if key in used_lecturer_slots:
+            violations += 1
+        else:
+            used_lecturer_slots.add(key)
+    return violations    
+    
+def check_curriculum_conflict(chromosome, sessions_map, course_curricula_map):
+    used_curriculum_slots = set()
+    violations = 0
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+        curricula_ids = course_curricula_map[course_id]
+
+        for group_id in curricula_ids:
+            key = (gene.day, gene.period, group_id)
+
+            if key in used_curriculum_slots:
+                violations += 1
+            else:
+                used_curriculum_slots.add(key)
+
+    return violations
+
+def check_course_availability(chromosome, sessions_map, course_avail, periods_per_day):
+    violations = 0
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+
+        slot = gene.day * periods_per_day + gene.period
+
+        if course_avail.loc[course_id, slot] == 0:
+            violations += 1
+
+    return violations
+
+def check_minimum_working_days(chromosome, sessions_map, courses_df):
+    violations = 0
+
+    course_days = {}
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+
+        if course_id not in course_days:
+            course_days[course_id] = set()
+
+        course_days[course_id].add(gene.day)
+
+    for course_id, days in course_days.items():
+        min_days = courses_df.loc[
+            courses_df["course_id"] == course_id, "min_days"
+        ].iloc[0]
+
+        if len(days) < min_days:
+            violations += min_days - len(days)
+
+    return violations
+
+def check_room_capacity(chromosome,sessions_map,rooms_df):
+    violations=0
+    
+    for gene in chromosome.genes:
+        session=sessions_map[gene.session_id]
+        num_students=session.num_students
+        
+        room_capacity=rooms_df.loc[
+            rooms_df["room_id"]==gene.room_id , "capacity"
+        ].iloc[0]
+        
+        if num_students > room_capacity * 1.10:
+            violations+=1
+    
+    return violations
+
+def check_weekly_hours(chromosome, sessions_map, courses_df):
+    violations = 0
+    course_sessions = {}
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+
+        if course_id not in course_sessions:
+            course_sessions[course_id] = 0
+
+        course_sessions[course_id] += 1
+
+    for _, row in courses_df.iterrows():
+        course_id = row["course_id"]
+        required_hours = row["weekly_hours"]
+
+        actual_hours = course_sessions.get(course_id, 0)
+
+        violations += abs(required_hours - actual_hours)
+
+    return violations

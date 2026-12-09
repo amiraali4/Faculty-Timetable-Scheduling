@@ -3,6 +3,7 @@
 
 import sys
 sys.path.append("src")
+from chromosome import create_initial_population
 
 from data_loader import read_ctt_file, check_data, save_as_csv
 from requirements_matrix import (build_requirements_matrix,
@@ -44,7 +45,9 @@ def load_problem(file_path):
 
 if __name__ == "__main__":
     problem = load_problem("data/comp01.ctt")
-
+    
+    population = create_initial_population(problem)
+    
     save_as_csv(problem["courses"], problem["rooms"], problem["curricula"],
                 problem["unavailability"])
     problem["req_matrix"].to_csv("outputs/requirements_matrix.csv")
