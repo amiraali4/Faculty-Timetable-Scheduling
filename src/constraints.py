@@ -61,8 +61,8 @@ def check_curriculum_conflict(chromosome, sessions_map, course_curricula_map):
     for gene in chromosome.genes:
         session = sessions_map[gene.session_id]
         course_id = session.course_id
-        curricula_ids = course_curricula_map[course_id]
-
+        curricula_ids = course_curricula_map.get(course_id, [])
+        
         for group_id in curricula_ids:
             key = (gene.day, gene.period, group_id)
 
@@ -101,10 +101,11 @@ def check_minimum_working_days(chromosome, sessions_map, courses_df):
 
         course_days[course_id].add(gene.day)
 
-    for course_id, days in course_days.items():
-        min_days = courses_df.loc[
-            courses_df["course_id"] == course_id, "min_days"
-        ].iloc[0]
+    for _, row in courses_df.iterrows():
+        course_id = row["course_id"]
+        min_days = row["min_days"]
+
+        days = course_days.get(course_id, set())
 
         if len(days) < min_days:
             violations += min_days - len(days)
@@ -125,6 +126,23 @@ def check_room_capacity(chromosome,sessions_map,rooms_df):
         if num_students > room_capacity * 1.10:
             violations+=1
     
+    return violations
+
+def check_session_integrity(chromosome, sessions_map):
+    session_counts = {}
+
+    for gene in chromosome.genes:
+        session_id = gene.session_id
+
+        session_counts[session_id] = session_counts.get(session_id, 0) + 1
+
+    violations = 0
+
+    for session_id in sessions_map:
+        actual_count = session_counts.get(session_id, 0)
+
+        violations += abs(1 - actual_count)
+
     return violations
 
 def check_weekly_hours(chromosome, sessions_map, courses_df):

@@ -4,6 +4,8 @@
 import sys
 sys.path.append("src")
 from chromosome import create_initial_population
+from fitness import calculate_fitness
+from constraints import build_session_map, build_course_curricula_map
 
 from data_loader import read_ctt_file, check_data, save_as_csv
 from requirements_matrix import (build_requirements_matrix,
@@ -47,6 +49,19 @@ if __name__ == "__main__":
     problem = load_problem("data/comp01.ctt")
     
     population = create_initial_population(problem)
+    sessions_map = build_session_map(problem)
+    course_curricula_map = build_course_curricula_map(problem)
+    
+    fitness, hard_violations, soft_penalties = calculate_fitness(
+    population[0],
+    problem,
+    sessions_map,
+    course_curricula_map
+    )
+
+    print(f"Fitness:{fitness:.8f}")
+    print("Hard Violations:",hard_violations)
+    print("Soft Penalties:",soft_penalties)
     
     save_as_csv(problem["courses"], problem["rooms"], problem["curricula"],
                 problem["unavailability"])
