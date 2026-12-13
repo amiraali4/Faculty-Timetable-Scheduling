@@ -1,0 +1,27 @@
+Name: custom
+Courses: 5
+Rooms: 3
+Days: 5
+Periods_per_day: 6
+Curricula: 2
+Constraints: 0
+
+COURSES:
+c001 t001 3 2 40
+c002 t002 3 2 40
+c003 t003 3 2 60
+c004 t004 3 2 35
+c005 t001 2 2 35
+
+ROOMS:
+R1	60
+R2	40
+R3	30
+
+CURRICULA:
+q001 3 c001 c002 c003
+q002 3 c003 c004 c005
+
+UNAVAILABILITY_CONSTRAINTS:
+
+END.
