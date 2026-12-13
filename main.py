@@ -1,21 +1,24 @@
-# main.py
-# Runs everything: load data -> validate -> requirements matrix -> availability -> sessions
-
 
 import sys
 sys.path.append("src")
 
+import os
 import pandas as pd
-
-from genetic_algorithm import run_genetic_algorithm
 
 from memetic_algorithm import run_memetic_algorithm
 
 from chromosome import create_initial_population
 from fitness import calculate_fitness
-from constraints import build_session_map, build_course_curricula_map
+from constraints import (
+    build_session_map,
+    build_course_curricula_map
+)
 
-from data_loader import read_ctt_file, check_data, save_as_csv
+from data_loader import (
+    read_ctt_file,
+    check_data,
+    save_as_csv
+)
 
 from requirements_matrix import (
     build_requirements_matrix,
@@ -30,7 +33,13 @@ def load_problem(file_path):
 
     info, courses_df, rooms_df, curricula_df, unavail_df = read_ctt_file(file_path)
 
-    ok = check_data(info, courses_df, rooms_df, curricula_df, unavail_df)
+    ok = check_data(
+        info,
+        courses_df,
+        rooms_df,
+        curricula_df,
+        unavail_df
+    )
 
     if not ok:
         raise ValueError("The dataset has a problem")
@@ -41,11 +50,15 @@ def load_problem(file_path):
     req_matrix = build_requirements_matrix(courses_df)
 
     course_avail = build_course_availability(
-        courses_df, unavail_df, num_days, periods_per_day
+        courses_df,
+        unavail_df,
+        num_days,
+        periods_per_day
     )
 
     lecturer_avail = build_lecturer_availability(
-        courses_df, course_avail
+        courses_df,
+        course_avail
     )
 
     all_sessions = make_sessions(courses_df)
@@ -69,16 +82,15 @@ def load_problem(file_path):
 
 if __name__ == "__main__":
 
-    # 1. Load Problem
+    os.makedirs("outputs", exist_ok=True)
+
     print("\n========== LOADING DATA ==========")
 
     problem = load_problem("data/comp01.ctt")
 
-    # 2. Create Initial Population and test Fitness
     population = create_initial_population(problem)
 
     sessions_map = build_session_map(problem)
-
     course_curricula_map = build_course_curricula_map(problem)
 
     fitness, hard_violations, soft_penalties = calculate_fitness(
@@ -92,7 +104,7 @@ if __name__ == "__main__":
     print("Initial Hard Violations:", hard_violations)
     print("Initial Soft Penalties:", soft_penalties)
 
-    # 3. Save Input Data
+    # Save input data
     save_as_csv(
         problem["courses"],
         problem["rooms"],
@@ -100,16 +112,29 @@ if __name__ == "__main__":
         problem["unavailability"]
     )
 
-    problem["req_matrix"].to_csv("outputs/requirements_matrix.csv")
-    problem["course_avail"].to_csv("outputs/course_availability.csv")
-    problem["lecturer_avail"].to_csv("outputs/lecturer_availability.csv")
+    problem["req_matrix"].to_csv(
+        "outputs/requirements_matrix.csv"
+    )
+
+    problem["course_avail"].to_csv(
+        "outputs/course_availability.csv"
+    )
+
+    problem["lecturer_avail"].to_csv(
+        "outputs/lecturer_availability.csv"
+    )
 
     sessions_to_dataframe(
         problem["sessions"]
-    ).to_csv("outputs/sessions.csv", index=False)
+    ).to_csv(
+        "outputs/sessions.csv",
+        index=False
+    )
 
-    # 4. Print Problem Information
-    total_slots = problem["num_days"] * problem["periods_per_day"]
+    total_slots = (
+        problem["num_days"] *
+        problem["periods_per_day"]
+    )
 
     print("\n========== PROBLEM INFORMATION ==========")
 
@@ -120,7 +145,7 @@ if __name__ == "__main__":
     print("Time slots x rooms:", total_slots * len(problem["rooms"]))
     print("Requirements matrix shape:", problem["req_matrix"].shape)
 
-    # 5. Run Memetic Algorithm
+    # Run Memetic Algorithm
     print("\n========== MEMETIC ALGORITHM ==========")
 
     best, history, stop_reason = run_memetic_algorithm(
@@ -139,7 +164,7 @@ if __name__ == "__main__":
         verbose=True
     )
 
-    # 6. Display Best Solution
+    # Display best solution
     print("\n========== BEST TIMETABLE ==========")
 
     print("Best Fitness:", best["fitness"])
@@ -148,7 +173,7 @@ if __name__ == "__main__":
     print("Best Generation:", best["generation"])
     print("Stop Reason:", stop_reason)
 
-    # 7. Save Best Timetable
+    # Save best timetable
     best_genes = best["chromosome"].genes
 
     timetable_df = pd.DataFrame([
@@ -166,16 +191,8 @@ if __name__ == "__main__":
         index=False
     )
 
-    # 8. Save Fitness History
-    history_df = pd.DataFrame(history)
-
-    history_df.to_csv(
-        "outputs/fitness_history.csv",
-        index=False
-    )
-
     print("\n========== RESULTS SAVED ==========")
 
     print("Best timetable saved successfully.")
-    print("Fitness history saved successfully.")
+    print("MA fitness history saved successfully.")
     print("Memetic Algorithm finished!")

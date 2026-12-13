@@ -1,4 +1,7 @@
+
 import random
+import os
+import pandas as pd
 
 from genetic_algorithm import (
     run_genetic_algorithm,
@@ -77,6 +80,29 @@ def run_memetic_algorithm(
         seed=seed,
         local_search=local_search_callback,
         verbose=verbose
+    )
+
+    # Save MA fitness history
+    history_df = pd.DataFrame(history)
+
+    history_df["algorithm_name"] = "MA"
+
+    columns = [
+        "generation",
+        "best_fitness",
+        "average_fitness",
+        "hard_violations",
+        "soft_penalties",
+        "algorithm_name"
+    ]
+
+    history_df = history_df[columns]
+
+    os.makedirs("output", exist_ok=True)
+
+    history_df.to_csv(
+        "outputs/ma_fitness_history.csv",
+        index=False
     )
 
     return best, history, stop_reason
