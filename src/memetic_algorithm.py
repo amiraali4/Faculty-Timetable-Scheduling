@@ -98,7 +98,7 @@ def run_memetic_algorithm(
 
     history_df = history_df[columns]
 
-    os.makedirs("output", exist_ok=True)
+    os.makedirs("outputs", exist_ok=True)
 
     history_df.to_csv(
         "outputs/ma_fitness_history.csv",
