@@ -13,11 +13,15 @@ from main import load_problem
 from constraints import build_session_map
 from genetic_algorithm import run_genetic_algorithm
 
+CROSSOVER_TYPE = "single_point"  # options: "single_point", "two_point", "multi_point"
+NUM_POINTS = 3
+
 
 def save_plot(history_df, file_path):
     # optional: the graph is skipped if matplotlib is not installed
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:
@@ -37,16 +41,37 @@ def save_timetable(chromosome, problem, file_path):
     rows = []
     for g in sorted(chromosome.genes, key=lambda g: (g.day, g.period, g.room_id)):
         s = sessions_map[g.session_id]
-        rows.append([g.day, g.period, g.room_id, g.session_id,
-                     s.course_id, s.lecturer_id, s.num_students])
-    columns = ["day", "period", "room_id", "session_id",
-               "course_id", "lecturer_id", "num_students"]
+        rows.append(
+            [
+                g.day,
+                g.period,
+                g.room_id,
+                g.session_id,
+                s.course_id,
+                s.lecturer_id,
+                s.num_students,
+            ]
+        )
+    columns = [
+        "day",
+        "period",
+        "room_id",
+        "session_id",
+        "course_id",
+        "lecturer_id",
+        "num_students",
+    ]
     pd.DataFrame(rows, columns=columns).to_csv(file_path, index=False)
 
 
 if __name__ == "__main__":
     problem = load_problem("data/comp01.ctt")
-    best, history, stop_reason = run_genetic_algorithm(problem, seed=42)
+    best, history, stop_reason = run_genetic_algorithm(
+        problem,
+        crossover_type=CROSSOVER_TYPE,
+        num_points=NUM_POINTS,
+        seed=42,
+    )
 
     os.makedirs("outputs", exist_ok=True)
     save_timetable(best["chromosome"], problem, "outputs/best_timetable.csv")
@@ -54,6 +79,7 @@ if __name__ == "__main__":
     history_df.to_csv("outputs/fitness_history.csv", index=False)
     save_plot(history_df, "outputs/fitness_history.png")
 
+    print("Crossover type:", CROSSOVER_TYPE)
     print("Stopped because it", stop_reason)
     print("Best found in generation:", best["generation"])
     print("Hard violations:", best["hard"])
