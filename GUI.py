@@ -370,17 +370,8 @@ def graph_time(r):
     return fig
 
 
-def graph_diversity(r):
-    fig, ax = new_figure()
-    ax.plot(column(r["ga_history"], "population_diversity"), label="GA", color=T.GA_COLOR, linewidth=2.2)
-    ax.plot(column(r["ma_history"], "population_diversity"), label="MA", color=T.MA_COLOR, linewidth=2.2)
-    finish_axes(ax, "Population diversity", "Generation", "Diversity")
-    return fig
-
-
-GRAPHS = [("GA Fitness", graph_ga_fitness), ("MA Fitness", graph_ma_fitness),
-          ("GA vs MA", graph_comparison), ("Violations", graph_violations),
-          ("Execution Time", graph_time), ("Diversity", graph_diversity)]
+GRAPHS = [("GA Fitness", graph_ga_fitness), ("MA Fitness", graph_ma_fitness)
+        , ("Violations", graph_violations),("Execution Time", graph_time)]
 
 
 def attach_hover(canvas, fig):

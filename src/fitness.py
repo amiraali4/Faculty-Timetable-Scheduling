@@ -7,7 +7,8 @@ from constraints import (
     check_minimum_working_days,
     check_room_capacity,
     check_session_integrity,
-    check_student_schedule_gaps
+    check_student_schedule_gaps,
+    check_consecutive_course_room
 )
 
 def calculate_fitness(chromosome, problem, sessions_map, course_curricula_map):
@@ -19,6 +20,7 @@ def calculate_fitness(chromosome, problem, sessions_map, course_curricula_map):
         + check_course_availability(chromosome,sessions_map,problem["course_avail"],problem["periods_per_day"])
         + check_weekly_hours(chromosome, sessions_map, problem["courses"])
         + check_session_integrity(chromosome, sessions_map)
+        +check_consecutive_course_room(chromosome, sessions_map)
     )
 
     soft_penalties = (

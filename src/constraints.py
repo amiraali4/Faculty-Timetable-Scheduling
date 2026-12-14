@@ -38,6 +38,36 @@ def check_room_occupancy(chromosome):
 
     return violations
 
+
+def check_consecutive_course_room(chromosome, sessions_map):
+    course_rooms = {}
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+
+        key = (gene.day, course_id, gene.period)
+
+        if key not in course_rooms:
+            course_rooms[key] = set()
+
+        course_rooms[key].add(gene.room_id)
+
+    violations = 0
+
+    for (day, course_id, period), rooms in course_rooms.items():
+
+        next_key = (day, course_id, period + 1)
+
+        if next_key in course_rooms:
+            next_rooms = course_rooms[next_key]
+
+            if len(rooms) != 1 or len(next_rooms) != 1 or rooms != next_rooms:
+                violations += 1
+
+    return violations
+
+
 def check_lecturer_conflict(chromosome,sessions_map):
     used_lecturer_slots = set()
     violations = 0

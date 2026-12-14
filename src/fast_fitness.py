@@ -25,11 +25,18 @@ def make_fast_fitness(problem, sessions_map, course_curricula_map):
         course_count = {}
         session_count = {}
         group_periods = {}
+        course_rooms = {}
         hard = 0
         soft = 0
 
         for g in chromosome.genes:
             course_id, lecturer_id, students, groups = session_data[g.session_id]
+            key = (g.day, course_id, g.period)
+
+            if key not in course_rooms:
+                course_rooms[key] = set()
+
+            course_rooms[key].add(g.room_id)
             slot = g.day * periods_per_day + g.period
 
             key = (slot, g.room_id)
@@ -59,7 +66,17 @@ def make_fast_fitness(problem, sessions_map, course_curricula_map):
             course_days.setdefault(course_id, set()).add(g.day)
             course_count[course_id] = course_count.get(course_id, 0) + 1
             session_count[g.session_id] = session_count.get(g.session_id, 0) + 1
+            
+        for (day, course_id, period), rooms in course_rooms.items():
 
+            next_key = (day, course_id, period + 1)
+
+            if next_key in course_rooms:
+                next_rooms = course_rooms[next_key]
+
+                if len(rooms) != 1 or len(next_rooms) != 1 or rooms != next_rooms:
+                    hard += 1
+                
         for course_id, required in weekly_hours.items():
             hard += abs(required - course_count.get(course_id, 0))
             soft += max(0, min_days[course_id] - len(course_days.get(course_id, ())))
