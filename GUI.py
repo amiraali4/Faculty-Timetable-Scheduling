@@ -13,6 +13,7 @@ matplotlib.use("TkAgg")
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
+import theme as T
 from main import load_problem
 from genetic_algorithm import run_genetic_algorithm
 from memetic_algorithm import run_memetic_algorithm
@@ -21,22 +22,6 @@ NAMES_FILE = "names.json"
 CUSTOM_FILE = "data/custom.ctt"
 DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 KINDS = {"Courses": "courses", "Lecturers": "lecturers", "Groups": "groups", "Rooms": "rooms"}
-
-# =====================================================================
-# COLOR PALETTE (one blue family + a teal accent, so everything matches)
-# =====================================================================
-C_BG = "#F3F7FB"        # window background
-C_PANEL = "#FFFFFF"     # tables / entries
-C_DARK = "#1F3A56"      # top bar, headings
-C_PRIMARY = "#2F5D8A"   # buttons, GA color
-C_PRIMARY_HOVER = "#3E74A8"
-C_LIGHT = "#DCE8F4"     # tab background, table header
-C_SOFT = "#8FB8DE"      # soft violations / secondary
-C_ACCENT = "#3FA796"    # MA color (teal)
-C_TEXT = "#22303F"
-C_GRAY = "#9AA9B8"
-C_ROW_ALT = "#EEF4FA"
-
 
 # =====================================================================
 # PART 1: names (code -> readable name)
@@ -266,60 +251,93 @@ def grid_to_table(grid, num_days, periods_per_day):
 
 
 # =====================================================================
-# PART 4: the 5 graphs (each function returns one Figure)
+# PART 3b: display helpers (formatting only - they never change the schedule)
+# =====================================================================
+def grid_to_days_table(grid, num_days, periods_per_day):
+    """
+    Same cell texts as grid_to_table, but turned around for display:
+    DAYS are rows and TIME SLOTS are columns.
+    """
+    labels = T.time_labels(periods_per_day)
+    columns = ["Day / Time"] + [f"{a} - {b}" for a, b in labels]
+    table = []
+    for d in range(num_days):
+        table.append([day_name(d)] + [" / ".join(grid.get((p, d), [])) for p in range(periods_per_day)])
+    return columns, table
+
+
+def fmt_number(value):
+    if isinstance(value, float) and not value.is_integer():
+        if value != 0 and abs(value) < 0.01:
+            return f"{value:.3e}"
+        return f"{value:,.2f}"
+    return f"{int(value):,}"
+
+
+def best_generation(history):
+    """First generation in which the final best fitness was reached (read from the history)."""
+    top = max(column(history, "best_fitness"))
+    for i, row in enumerate(history):
+        if row["best_fitness"] == top:
+            return row.get("generation", i)
+    return 0
+
+
+# =====================================================================
+# PART 4: the graphs (each function returns one Figure)
 # =====================================================================
 def column(history, name):
     return [row[name] for row in history]
 
 
 def new_figure():
-    fig = Figure(figsize=(7, 4), facecolor=C_BG)
+    fig = Figure(figsize=(7, 4), dpi=100, facecolor=T.SURFACE, layout="constrained")
     ax = fig.add_subplot(111)
-    ax.set_facecolor(C_PANEL)
-    for spine in ax.spines.values():
-        spine.set_color(C_GRAY)
-    ax.tick_params(colors=C_TEXT)
-    ax.xaxis.label.set_color(C_TEXT)
-    ax.yaxis.label.set_color(C_TEXT)
+    ax.set_facecolor(T.SURFACE)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(T.BORDER)
+    ax.tick_params(colors=T.TEXT_SECONDARY, length=0, labelsize=9)
+    ax.grid(axis="y", color=T.DIVIDER, linewidth=0.8)
+    ax.set_axisbelow(True)
     return fig, ax
+
+
+def finish_axes(ax, title, xlabel=None, ylabel=None, legend=True):
+    ax.set_title(title, loc="left", color=T.INK, fontsize=13, fontweight="bold", pad=12)
+    if xlabel:
+        ax.set_xlabel(xlabel, color=T.TEXT_SECONDARY, fontsize=10, labelpad=8)
+    if ylabel:
+        ax.set_ylabel(ylabel, color=T.TEXT_SECONDARY, fontsize=10, labelpad=8)
+    if legend:
+        ax.legend(frameon=True, facecolor=T.SURFACE, edgecolor=T.BORDER, labelcolor=T.TEXT,
+                  fontsize=9, loc="best")
 
 
 def graph_ga_fitness(r):
     fig, ax = new_figure()
-    ax.plot(column(r["ga_history"], "best_fitness"), label="Best fitness", color=C_PRIMARY, linewidth=2)
-    ax.plot(column(r["ga_history"], "average_fitness"), label="Average fitness", color=C_GRAY)
-    ax.set_title("GA Fitness vs Generations", color=C_DARK)
-    ax.set_xlabel("Generation")
-    ax.set_ylabel("Fitness")
-    ax.legend()
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
+    ax.plot(column(r["ga_history"], "best_fitness"), label="Best fitness", color=T.GA_COLOR, linewidth=2.2)
+    ax.plot(column(r["ga_history"], "average_fitness"), label="Average fitness", color=T.AVG_COLOR,
+            linewidth=1.6, linestyle="--")
+    finish_axes(ax, "GA fitness convergence", "Generation", "Fitness")
     return fig
 
 
 def graph_ma_fitness(r):
     fig, ax = new_figure()
-    ax.plot(column(r["ma_history"], "best_fitness"), label="Best fitness", color=C_ACCENT, linewidth=2)
-    ax.plot(column(r["ma_history"], "average_fitness"), label="Average fitness", color=C_GRAY)
-    ax.set_title("MA Fitness vs Generations", color=C_DARK)
-    ax.set_xlabel("Generation")
-    ax.set_ylabel("Fitness")
-    ax.legend()
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
+    ax.plot(column(r["ma_history"], "best_fitness"), label="Best fitness", color=T.MA_COLOR, linewidth=2.2)
+    ax.plot(column(r["ma_history"], "average_fitness"), label="Average fitness", color=T.AVG_COLOR,
+            linewidth=1.6, linestyle="--")
+    finish_axes(ax, "MA fitness convergence", "Generation", "Fitness")
     return fig
 
 
 def graph_comparison(r):
     fig, ax = new_figure()
-    ax.plot(column(r["ga_history"], "best_fitness"), label="GA", color=C_PRIMARY, linewidth=2)
-    ax.plot(column(r["ma_history"], "best_fitness"), label="MA", color=C_ACCENT, linewidth=2)
-    ax.set_title("GA vs MA Comparison (best fitness)", color=C_DARK)
-    ax.set_xlabel("Generation")
-    ax.set_ylabel("Best fitness")
-    ax.legend()
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
+    ax.plot(column(r["ga_history"], "best_fitness"), label="GA", color=T.GA_COLOR, linewidth=2.2)
+    ax.plot(column(r["ma_history"], "best_fitness"), label="MA", color=T.MA_COLOR, linewidth=2.2)
+    finish_axes(ax, "GA vs MA: best fitness", "Generation", "Best fitness")
     return fig
 
 
@@ -328,92 +346,256 @@ def graph_violations(r):
     hard = [r["ga_best"]["hard"], r["ma_best"]["hard"]]
     soft = [r["ga_best"]["soft"], r["ma_best"]["soft"]]
     x = [0, 1]
-    ax.bar([i - 0.2 for i in x], hard, width=0.4, label="Hard violations", color=C_DARK)
-    ax.bar([i + 0.2 for i in x], soft, width=0.4, label="Soft violations", color=C_SOFT)
+    ax.bar([i - 0.2 for i in x], hard, width=0.38, label="Hard violations", color=T.HARD_COLOR)
+    ax.bar([i + 0.2 for i in x], soft, width=0.38, label="Soft penalties", color=T.SOFT_COLOR)
     ax.set_xticks(x)
-    ax.set_xticklabels(["GA", "MA"])
+    ax.set_xticklabels(["GA", "MA"], fontsize=11, color=T.TEXT)
     ax.set_ylim(0, max(hard + soft + [1]) * 1.25)
-    ax.set_title("Number of Constraint Violations", color=C_DARK)
-    ax.set_ylabel("Violations")
-    ax.legend()
     for i in x:
-        ax.text(i - 0.2, hard[i], str(hard[i]), ha="center", va="bottom", color=C_TEXT)
-        ax.text(i + 0.2, soft[i], str(soft[i]), ha="center", va="bottom", color=C_TEXT)
-    fig.tight_layout()
+        ax.text(i - 0.2, hard[i], str(hard[i]), ha="center", va="bottom", color=T.TEXT, fontsize=10)
+        ax.text(i + 0.2, soft[i], str(soft[i]), ha="center", va="bottom", color=T.TEXT, fontsize=10)
+    finish_axes(ax, "Constraint violations", None, "Count")
     return fig
 
 
 def graph_time(r):
     fig, ax = new_figure()
     times = [r["ga_time"], r["ma_time"]]
-    ax.bar(["GA", "MA"], times, color=[C_PRIMARY, C_ACCENT], width=0.5)
-    ax.set_title("Execution Time Comparison", color=C_DARK)
-    ax.set_ylabel("Time (seconds)")
+    ax.bar(["GA", "MA"], times, color=[T.GA_COLOR, T.MA_COLOR], width=0.45)
+    ax.tick_params(axis="x", labelsize=11, labelcolor=T.TEXT)
+    ax.set_ylim(0, max(times + [0.1]) * 1.2)
     for i, t in enumerate(times):
-        ax.text(i, t, f"{t:.1f}s", ha="center", va="bottom", color=C_TEXT)
-    fig.tight_layout()
+        ax.text(i, t, f"{t:.1f}s", ha="center", va="bottom", color=T.TEXT, fontsize=10)
+    finish_axes(ax, "Execution time", None, "Time (seconds)", legend=False)
+    return fig
+
+
+def graph_diversity(r):
+    fig, ax = new_figure()
+    ax.plot(column(r["ga_history"], "population_diversity"), label="GA", color=T.GA_COLOR, linewidth=2.2)
+    ax.plot(column(r["ma_history"], "population_diversity"), label="MA", color=T.MA_COLOR, linewidth=2.2)
+    finish_axes(ax, "Population diversity", "Generation", "Diversity")
     return fig
 
 
 GRAPHS = [("GA Fitness", graph_ga_fitness), ("MA Fitness", graph_ma_fitness),
           ("GA vs MA", graph_comparison), ("Violations", graph_violations),
-          ("Execution Time", graph_time)]
+          ("Execution Time", graph_time), ("Diversity", graph_diversity)]
+
+
+def attach_hover(canvas, fig):
+    """Small tooltip on line charts: shows the generation and the value of each line."""
+    ax = fig.axes[0]
+    lines = [ln for ln in ax.get_lines() if not ln.get_label().startswith("_")]
+    if not lines:
+        return
+    note = ax.annotate("", xy=(0, 0), xytext=(14, 14), textcoords="offset points", fontsize=9,
+                       color=T.TEXT, bbox=dict(boxstyle="round,pad=0.5", fc=T.SURFACE, ec=T.BORDER),
+                       zorder=10)
+    note.set_visible(False)
+
+    def on_move(event):
+        if event.inaxes is not ax or event.xdata is None:
+            if note.get_visible():
+                note.set_visible(False)
+                canvas.draw_idle()
+            return
+        n = min(len(ln.get_ydata()) for ln in lines)
+        i = max(0, min(n - 1, int(round(event.xdata))))
+        text = f"Generation {i}\n" + "\n".join(f"{ln.get_label()}: {fmt_number(float(ln.get_ydata()[i]))}"
+                                              for ln in lines)
+        note.set_text(text)
+        note.xy = (i, float(lines[0].get_ydata()[i]))
+        note.set_visible(True)
+        canvas.draw_idle()
+
+    canvas.mpl_connect("motion_notify_event", on_move)
 
 
 # =====================================================================
 # PART 5: the window
 # =====================================================================
 def setup_style(root):
-    root.configure(bg=C_BG)
+    fam = T.pick_font_family(root)
+    matplotlib.rcParams["font.sans-serif"] = [fam, "DejaVu Sans"]
+    matplotlib.rcParams["font.family"] = "sans-serif"
+
+    root.configure(bg=T.BG)
+    root.option_add("*TCombobox*Listbox.background", T.SURFACE)
+    root.option_add("*TCombobox*Listbox.foreground", T.TEXT)
+    root.option_add("*TCombobox*Listbox.selectBackground", T.SELECTION)
+    root.option_add("*TCombobox*Listbox.selectForeground", T.INK)
+    root.option_add("*TCombobox*Listbox.font", T.font(10))
+
     style = ttk.Style(root)
     style.theme_use("clam")
 
-    style.configure(".", background=C_BG, foreground=C_TEXT, font=("Segoe UI", 10))
-    style.configure("TFrame", background=C_BG)
-    style.configure("TLabel", background=C_BG, foreground=C_TEXT)
-    style.configure("TLabelframe", background=C_BG, bordercolor=C_SOFT)
-    style.configure("TLabelframe.Label", background=C_BG, foreground=C_DARK, font=("Segoe UI", 10, "bold"))
-    style.configure("TEntry", fieldbackground=C_PANEL, bordercolor=C_SOFT, padding=3)
-    style.configure("TCombobox", fieldbackground=C_PANEL, bordercolor=C_SOFT, padding=3)
+    style.configure(".", background=T.BG, foreground=T.TEXT, font=T.font(10),
+                    bordercolor=T.BORDER, lightcolor=T.BORDER, darkcolor=T.BORDER, focuscolor=T.BG)
+    style.configure("TFrame", background=T.BG)
+    style.configure("TLabel", background=T.BG, foreground=T.TEXT)
 
-    # top bar
-    style.configure("Top.TFrame", background=C_DARK)
-    style.configure("Top.TLabel", background=C_DARK, foreground="white")
-    style.configure("Top.TRadiobutton", background=C_DARK, foreground="white")
-    style.map("Top.TRadiobutton", background=[("active", C_DARK)], foreground=[("active", C_SOFT)])
+    # cards (white panels)
+    style.configure("Card.TFrame", background=T.SURFACE)
+    style.configure("Card.TLabel", background=T.SURFACE, foreground=T.TEXT)
+    style.configure("CardTitle.TLabel", background=T.SURFACE, foreground=T.INK, font=T.font(12, "bold"))
+    style.configure("Field.TLabel", background=T.SURFACE, foreground=T.TEXT_SECONDARY, font=T.font(9))
+    style.configure("Hint.TLabel", background=T.BG, foreground=T.TEXT_SECONDARY, font=T.font(9))
+    style.configure("Card.TRadiobutton", background=T.SURFACE, foreground=T.TEXT, font=T.font(10))
+    style.map("Card.TRadiobutton", background=[("active", T.SURFACE)],
+              indicatorcolor=[("selected", T.PERIWINKLE_DARK), ("!selected", T.SURFACE)])
+
+    # inputs
+    entry_map = dict(bordercolor=[("focus", T.PERIWINKLE)], lightcolor=[("focus", T.PERIWINKLE)],
+                     darkcolor=[("focus", T.PERIWINKLE)])
+    style.configure("TEntry", fieldbackground=T.SURFACE, foreground=T.TEXT, bordercolor=T.BORDER,
+                    lightcolor=T.BORDER, darkcolor=T.BORDER, padding=6, insertcolor=T.INK)
+    style.map("TEntry", **entry_map)
+    style.configure("TCombobox", fieldbackground=T.SURFACE, background=T.HEADER_BG, foreground=T.TEXT,
+                    arrowcolor=T.PERIWINKLE_DEEP, bordercolor=T.BORDER, lightcolor=T.BORDER,
+                    darkcolor=T.BORDER, padding=5)
+    style.map("TCombobox", fieldbackground=[("readonly", T.SURFACE), ("disabled", T.EMPTY_SLOT)],
+              foreground=[("disabled", T.EMPTY_SLOT_TEXT)], background=[("active", T.LAVENDER)],
+              selectbackground=[("readonly", T.SURFACE)], selectforeground=[("readonly", T.TEXT)],
+              **entry_map)
 
     # buttons
-    style.configure("TButton", background=C_PRIMARY, foreground="white", borderwidth=0,
-                    padding=(12, 5), font=("Segoe UI", 10, "bold"))
-    style.map("TButton", background=[("active", C_PRIMARY_HOVER), ("pressed", C_DARK)])
+    style.configure("TButton", background=T.BUTTON, foreground=T.BUTTON_TEXT, borderwidth=0,
+                    padding=(16, 8), font=T.font(10, "bold"), focuscolor=T.BUTTON)
+    style.map("TButton", background=[("disabled", T.DIVIDER), ("pressed", T.BUTTON_PRESSED),
+                                     ("active", T.BUTTON_HOVER)],
+              foreground=[("disabled", T.EMPTY_SLOT_TEXT)])
+    style.configure("Secondary.TButton", background=T.BUTTON_SECONDARY, foreground=T.INK,
+                    focuscolor=T.BUTTON_SECONDARY)
+    style.map("Secondary.TButton", background=[("pressed", T.LAVENDER), ("active", T.BUTTON_SECONDARY_HOVER)],
+              foreground=[("active", T.INK)])
+    style.configure("Run.TButton", padding=(26, 9), font=T.font(11, "bold"))
 
     # tabs
-    style.configure("TNotebook", background=C_BG, borderwidth=0)
-    style.configure("TNotebook.Tab", background=C_LIGHT, foreground=C_DARK, padding=(14, 6))
-    style.map("TNotebook.Tab", background=[("selected", C_PRIMARY)], foreground=[("selected", "white")])
+    style.configure("TNotebook", background=T.BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    style.configure("TNotebook.Tab", background=T.HEADER_BG, foreground=T.TEXT_SECONDARY,
+                    padding=(16, 7), borderwidth=0, font=T.font(10, "bold"))
+    style.map("TNotebook.Tab", background=[("selected", T.BUTTON), ("active", T.LAVENDER)],
+              foreground=[("selected", T.TEXT_ON_DARK), ("active", T.INK)],
+              expand=[("selected", [0, 0, 0, 0])])
 
     # tables
-    style.configure("Treeview", background=C_PANEL, fieldbackground=C_PANEL, foreground=C_TEXT,
-                    rowheight=26, bordercolor=C_SOFT)
-    style.configure("Treeview.Heading", background=C_LIGHT, foreground=C_DARK,
-                    font=("Segoe UI", 10, "bold"), padding=5)
-    style.map("Treeview", background=[("selected", C_PRIMARY)], foreground=[("selected", "white")])
+    style.configure("Treeview", background=T.SURFACE, fieldbackground=T.SURFACE, foreground=T.TEXT,
+                    rowheight=30, borderwidth=0, font=T.font(10))
+    style.configure("Treeview.Heading", background=T.HEADER_BG, foreground=T.INK, font=T.font(10, "bold"),
+                    padding=(6, 8), borderwidth=0, relief="flat")
+    style.map("Treeview.Heading", background=[("active", T.LAVENDER)])
+    style.map("Treeview", background=[("selected", T.SELECTION)], foreground=[("selected", T.INK)])
+
+    style.configure("TScrollbar", background=T.LAVENDER, troughcolor=T.BG, bordercolor=T.BG,
+                    arrowcolor=T.PERIWINKLE_DEEP, lightcolor=T.LAVENDER, darkcolor=T.LAVENDER, gripcount=0)
+    style.map("TScrollbar", background=[("active", T.PERIWINKLE)])
+    style.configure("Horizontal.TProgressbar", troughcolor=T.TEXT_ON_DARK_SOFT, background=T.PERIWINKLE_DARK,
+                    bordercolor=T.TEXT_ON_DARK_SOFT, lightcolor=T.PERIWINKLE_DARK, darkcolor=T.PERIWINKLE_DARK,
+                    thickness=8)
 
 
 def style_table(table):
-    table.tag_configure("odd", background=C_ROW_ALT)
-    table.tag_configure("even", background=C_PANEL)
+    table.tag_configure("odd", background=T.SURFACE_ALT)
+    table.tag_configure("even", background=T.SURFACE)
 
 
 def add_row(table, values, index, **kwargs):
     table.insert("", "end", values=values, tags=("odd" if index % 2 else "even",), **kwargs)
 
 
+def card(parent, **pack_args):
+    """A white panel with a thin border."""
+    frame = tk.Frame(parent, bg=T.SURFACE, highlightthickness=1, highlightbackground=T.BORDER,
+                     highlightcolor=T.BORDER)
+    return frame
+
+
+def table_with_scroll(parent, columns, widths, height=10, show="headings"):
+    holder = tk.Frame(parent, bg=T.SURFACE, highlightthickness=1, highlightbackground=T.BORDER)
+    table = ttk.Treeview(holder, columns=columns, show=show, height=height)
+    for c, w in zip(columns, widths):
+        table.heading(c, text=c)
+        table.column(c, width=w, minwidth=60, anchor="center", stretch=True)
+    scroll = ttk.Scrollbar(holder, orient="vertical", command=table.yview)
+    table.configure(yscrollcommand=scroll.set)
+    table.pack(side="left", fill="both", expand=True)
+    scroll.pack(side="right", fill="y")
+    style_table(table)
+    return holder, table
+
+
+class ScrollFrame(tk.Frame):
+    """A frame whose content can scroll (vertical and/or horizontal) and still stretches to fit."""
+
+    def __init__(self, parent, bg, horizontal=False, vertical=True, height=None):
+        super().__init__(parent, bg=bg)
+        self.horizontal, self.vertical = horizontal, vertical
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, **({"height": height} if height else {}))
+        self.inner = tk.Frame(self.canvas, bg=bg)
+        self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        if vertical:
+            vsb = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+            vsb.grid(row=0, column=1, sticky="ns")
+            self.canvas.configure(yscrollcommand=vsb.set)
+        if horizontal:
+            hsb = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
+            hsb.grid(row=1, column=0, sticky="ew")
+            self.canvas.configure(xscrollcommand=hsb.set)
+        self.inner.bind("<Configure>", lambda e: self.fit())
+        self.canvas.bind("<Configure>", lambda e: self.fit())
+        for widget in (self.canvas, self.inner):
+            widget.bind("<Enter>", self._bind_wheel)
+            widget.bind("<Leave>", self._unbind_wheel)
+
+    def fit(self):
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        iw, ih = self.inner.winfo_reqwidth(), self.inner.winfo_reqheight()
+        width = max(iw, cw) if self.horizontal else cw
+        height = max(ih, ch) if self.vertical else ch
+        self.canvas.itemconfigure(self.window, width=width, height=height)
+        self.canvas.configure(scrollregion=(0, 0, width, height))
+
+    def clear(self):
+        for child in self.inner.winfo_children():
+            child.destroy()
+        self.canvas.xview_moveto(0)
+        self.canvas.yview_moveto(0)
+
+    def _bind_wheel(self, _event=None):
+        self.canvas.bind_all("<MouseWheel>", self._wheel)
+        self.canvas.bind_all("<Button-4>", self._wheel)
+        self.canvas.bind_all("<Button-5>", self._wheel)
+
+    def _unbind_wheel(self, _event=None):
+        self.canvas.unbind_all("<MouseWheel>")
+        self.canvas.unbind_all("<Button-4>")
+        self.canvas.unbind_all("<Button-5>")
+
+    def _wheel(self, event):
+        if event.num == 4:
+            step = -1
+        elif event.num == 5:
+            step = 1
+        else:
+            step = -1 if event.delta > 0 else 1
+        if self.horizontal and (event.state & 0x1 or not self.vertical):
+            self.canvas.xview_scroll(step * 2, "units")
+        elif self.vertical:
+            self.canvas.yview_scroll(step * 2, "units")
+
+
 class App:
+    COL_W = 176          # minimum width of one time-slot column in the timetable
+
     def __init__(self, root):
         self.root = root
         root.title("Timetable Scheduling - GA vs MA")
-        root.geometry("1150x720")
+        root.geometry("1280x800")
+        root.minsize(1040, 680)
         setup_style(root)
 
         self.orig_problem = load_problem("data/comp01.ctt")
@@ -425,55 +607,103 @@ class App:
         self.results = None
         self.custom_courses = []
         self.graph_frames = []
+        self.dash_canvases = []
+        self.graph_canvases = []
+        self.choices = {}
+        self.legend_items = []
+        self.legend_cols = 0
 
         self.build_top_bar()
         self.tabs = ttk.Notebook(root)
-        self.tabs.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tabs.pack(fill="both", expand=True, padx=18, pady=(4, 16))
         self.build_input_tab()
         self.build_names_tab()
         self.build_timetable_tab()
+        self.build_dashboard_tab()
 
-    # ---------------- top bar ----------------
+    # ---------------- small widget helpers ----------------
+    def field(self, parent, label, var, width, row, col, colspan=1):
+        ttk.Label(parent, text=label, style="Field.TLabel").grid(row=row, column=col, columnspan=colspan,
+                                                                 padx=6, pady=(0, 3), sticky="w")
+        entry = ttk.Entry(parent, textvariable=var, width=width)
+        entry.grid(row=row + 1, column=col, columnspan=colspan, padx=6, sticky="ew")
+        return entry
+
+    def set_status(self, text, kind="neutral"):
+        colors = {"neutral": (T.mix(T.SIDEBAR, T.CREAM, 0.16), T.TEXT_ON_DARK),
+                  "busy": (T.LAVENDER, T.INK),
+                  "ok": (T.AQUA, T.OK_TEXT),
+                  "warn": (T.PINK, T.WARN_TEXT)}
+        bg, fg = colors[kind]
+        self.status.config(text=text, bg=bg, fg=fg)
+
+    # ---------------- header + controls ----------------
     def build_top_bar(self):
-        top = ttk.Frame(self.root, padding=10, style="Top.TFrame")
-        top.pack(fill="x")
+        band = tk.Frame(self.root, bg=T.SIDEBAR)
+        band.pack(fill="x")
+        title_box = tk.Frame(band, bg=T.SIDEBAR)
+        title_box.pack(side="left", padx=22, pady=10)
+        tk.Label(title_box, text="Faculty Timetable Scheduling", bg=T.SIDEBAR, fg=T.TEXT_ON_DARK,
+                 font=T.font(17, "bold")).pack(anchor="w")
+        tk.Label(title_box, text="Genetic Algorithm vs Memetic Algorithm", bg=T.SIDEBAR,
+                 fg=T.TEXT_ON_DARK_SOFT, font=T.font(10)).pack(anchor="w")
+        self.status = tk.Label(band, text="Choose the dataset and press Run", font=T.font(10, "bold"),
+                               padx=14, pady=6)
+        self.status.pack(side="right", padx=22)
+
+        controls = card(self.root)
+        controls.pack(fill="x", padx=18, pady=(12, 8))
+        inner = tk.Frame(controls, bg=T.SURFACE)
+        inner.pack(fill="x", padx=16, pady=8)
 
         self.dataset = tk.StringVar(value="original")
-        ttk.Radiobutton(top, text="Original dataset", variable=self.dataset, value="original",
-                        style="Top.TRadiobutton").pack(side="left")
-        ttk.Radiobutton(top, text="My own data", variable=self.dataset, value="custom",
-                        style="Top.TRadiobutton").pack(side="left", padx=(0, 15))
+        ttk.Label(inner, text="Dataset", style="Field.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 6))
+        radios = tk.Frame(inner, bg=T.SURFACE)
+        radios.grid(row=1, column=0, sticky="w")
+        ttk.Radiobutton(radios, text="Original dataset", variable=self.dataset, value="original",
+                        style="Card.TRadiobutton").pack(side="left", padx=(0, 14))
+        ttk.Radiobutton(radios, text="My own data", variable=self.dataset, value="custom",
+                        style="Card.TRadiobutton").pack(side="left")
 
-        ttk.Label(top, text="Population:", style="Top.TLabel").pack(side="left")
         self.pop = tk.IntVar(value=40)
-        ttk.Entry(top, textvariable=self.pop, width=6).pack(side="left", padx=5)
-        ttk.Label(top, text="Generations:", style="Top.TLabel").pack(side="left")
         self.gens = tk.IntVar(value=100)
-        ttk.Entry(top, textvariable=self.gens, width=6).pack(side="left", padx=5)
+        ttk.Label(inner, text="Population", style="Field.TLabel").grid(row=0, column=1, sticky="w", padx=(34, 6))
+        ttk.Entry(inner, textvariable=self.pop, width=8).grid(row=1, column=1, padx=(34, 6))
+        ttk.Label(inner, text="Generations", style="Field.TLabel").grid(row=0, column=2, sticky="w", padx=6)
+        ttk.Entry(inner, textvariable=self.gens, width=8).grid(row=1, column=2, padx=6)
 
-        ttk.Button(top, text="Run GA and MA", command=self.run).pack(side="left", padx=12)
-        self.status = ttk.Label(top, text="Choose the dataset and press Run", style="Top.TLabel")
-        self.status.pack(side="left")
+        self.run_button = ttk.Button(inner, text="Run GA and MA", style="Run.TButton", command=self.run)
+        self.run_button.grid(row=0, column=3, rowspan=2, padx=(28, 16))
+        self.progress = ttk.Progressbar(inner, mode="determinate", length=180)
+        self.progress.grid(row=1, column=4, sticky="ew")
+        inner.grid_columnconfigure(4, weight=1)
+        self.set_status("Choose the dataset and press Run")
 
     # ---------------- tab: input ----------------
     def build_input_tab(self):
-        tab = ttk.Frame(self.tabs, padding=10)
+        tab = ttk.Frame(self.tabs, padding=(0, 14, 0, 0))
         self.tabs.add(tab, text="Data Input")
 
-        settings = ttk.Frame(tab)
+        settings = card(tab)
         settings.pack(fill="x")
+        s_in = tk.Frame(settings, bg=T.SURFACE)
+        s_in.pack(fill="x", padx=12, pady=12)
         self.days_var = tk.IntVar(value=5)
         self.periods_var = tk.IntVar(value=6)
         self.rooms_var = tk.StringVar(value="Room 1:60, Room 2:40, Lab:30")
-        ttk.Label(settings, text="Days:").pack(side="left")
-        ttk.Entry(settings, textvariable=self.days_var, width=4).pack(side="left", padx=4)
-        ttk.Label(settings, text="Periods per day:").pack(side="left")
-        ttk.Entry(settings, textvariable=self.periods_var, width=4).pack(side="left", padx=4)
-        ttk.Label(settings, text="Rooms (name:capacity, separated by commas):").pack(side="left", padx=(10, 0))
-        ttk.Entry(settings, textvariable=self.rooms_var, width=45).pack(side="left", padx=4)
+        ttk.Label(s_in, text="Timetable settings", style="CardTitle.TLabel").grid(row=0, column=0, columnspan=3,
+                                                                                    padx=6, pady=(0, 8), sticky="w")
+        self.field(s_in, "Days", self.days_var, 6, 1, 0)
+        self.field(s_in, "Periods per day", self.periods_var, 8, 1, 1)
+        self.field(s_in, "Rooms (name:capacity, separated by commas)", self.rooms_var, 50, 1, 2)
+        s_in.grid_columnconfigure(2, weight=1)
 
-        form = ttk.LabelFrame(tab, text="Add a course", padding=8)
-        form.pack(fill="x", pady=8)
+        form = card(tab)
+        form.pack(fill="x", pady=12)
+        f_in = tk.Frame(form, bg=T.SURFACE)
+        f_in.pack(fill="x", padx=12, pady=12)
+        ttk.Label(f_in, text="Add a course", style="CardTitle.TLabel").grid(row=0, column=0, columnspan=6,
+                                                                              padx=6, pady=(0, 8), sticky="w")
         self.f_name, self.f_lect, self.f_group = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.f_hours, self.f_min, self.f_stud = tk.StringVar(value="3"), tk.StringVar(value="2"), tk.StringVar(value="30")
         fields = [("Course name", self.f_name, 18), ("Lecturer", self.f_lect, 16),
@@ -481,24 +711,24 @@ class App:
                   ("Lectures per week", self.f_hours, 8), ("Min. days", self.f_min, 6),
                   ("Students", self.f_stud, 6)]
         for i, (label, var, width) in enumerate(fields):
-            ttk.Label(form, text=label).grid(row=0, column=i, padx=4, sticky="w")
-            ttk.Entry(form, textvariable=var, width=width).grid(row=1, column=i, padx=4)
+            self.field(f_in, label, var, width, 1, i)
+            f_in.grid_columnconfigure(i, weight=3 if i < 3 else 1)
 
-        buttons = ttk.Frame(tab)
-        buttons.pack(fill="x")
-        ttk.Button(buttons, text="Add course", command=self.add_course).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Delete selected", command=self.delete_course).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Load example", command=self.load_example).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Clear all", command=self.clear_courses).pack(side="left", padx=4)
+        buttons = tk.Frame(f_in, bg=T.SURFACE)
+        buttons.grid(row=3, column=0, columnspan=6, sticky="w", pady=(14, 0), padx=4)
+        ttk.Button(buttons, text="Add course", command=self.add_course).pack(side="left", padx=(0, 8))
+        ttk.Button(buttons, text="Load example", style="Secondary.TButton",
+                   command=self.load_example).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Delete selected", style="Secondary.TButton",
+                   command=self.delete_course).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Clear all", style="Secondary.TButton",
+                   command=self.clear_courses).pack(side="left", padx=4)
 
         cols = ("Course", "Lecturer", "Groups", "Lectures", "Min days", "Students")
-        self.course_table = ttk.Treeview(tab, columns=cols, show="headings", height=12)
-        for c in cols:
-            self.course_table.heading(c, text=c)
-            self.course_table.column(c, width=150, anchor="center")
-        style_table(self.course_table)
-        self.course_table.pack(fill="both", expand=True, pady=8)
-        ttk.Label(tab, text="After adding the courses: choose \"My own data\" at the top and press Run.").pack(anchor="w")
+        holder, self.course_table = table_with_scroll(tab, cols, (200, 160, 200, 90, 90, 90), height=8)
+        holder.pack(fill="both", expand=True)
+        ttk.Label(tab, text="After adding the courses: choose \"My own data\" at the top and press Run.",
+                  style="Hint.TLabel").pack(anchor="w", pady=(8, 0))
 
     def add_course(self):
         try:
@@ -547,29 +777,33 @@ class App:
 
     # ---------------- tab: names ----------------
     def build_names_tab(self):
-        tab = ttk.Frame(self.tabs, padding=10)
+        tab = ttk.Frame(self.tabs, padding=(0, 14, 0, 0))
         self.tabs.add(tab, text="Names")
-        ttk.Label(tab, text="Names of the original dataset: select a row, type the name, then press Save").pack(anchor="w")
 
-        row = ttk.Frame(tab)
-        row.pack(fill="x", pady=6)
-        ttk.Label(row, text="Type:").pack(side="left")
-        self.kind_box = ttk.Combobox(row, values=list(KINDS), state="readonly", width=12)
+        top = card(tab)
+        top.pack(fill="x", pady=(0, 12))
+        t_in = tk.Frame(top, bg=T.SURFACE)
+        t_in.pack(fill="x", padx=12, pady=12)
+        ttk.Label(t_in, text="Names of the original dataset", style="CardTitle.TLabel").grid(
+            row=0, column=0, columnspan=4, padx=6, sticky="w")
+        ttk.Label(t_in, text="Select a row, type the name, then press Save.", style="Field.TLabel").grid(
+            row=1, column=0, columnspan=4, padx=6, pady=(0, 10), sticky="w")
+
+        ttk.Label(t_in, text="Type", style="Field.TLabel").grid(row=2, column=0, padx=6, sticky="w")
+        ttk.Label(t_in, text="Name", style="Field.TLabel").grid(row=2, column=1, padx=6, sticky="w")
+        self.kind_box = ttk.Combobox(t_in, values=list(KINDS), state="readonly", width=14)
         self.kind_box.current(0)
-        self.kind_box.pack(side="left", padx=5)
+        self.kind_box.grid(row=3, column=0, padx=6)
         self.kind_box.bind("<<ComboboxSelected>>", lambda e: self.fill_names_list())
 
         self.name_var = tk.StringVar()
-        ttk.Entry(row, textvariable=self.name_var, width=30).pack(side="left", padx=10)
-        ttk.Button(row, text="Save name", command=self.save_one_name).pack(side="left")
+        ttk.Entry(t_in, textvariable=self.name_var, width=34).grid(row=3, column=1, padx=6, sticky="ew")
+        ttk.Button(t_in, text="Save name", command=self.save_one_name).grid(row=3, column=2, padx=10)
+        t_in.grid_columnconfigure(3, weight=1)
 
         cols = ("Code", "Name", "Info")
-        self.names_table = ttk.Treeview(tab, columns=cols, show="headings", height=18)
-        for c, w in zip(cols, (100, 250, 400)):
-            self.names_table.heading(c, text=c)
-            self.names_table.column(c, width=w, anchor="center")
-        style_table(self.names_table)
-        self.names_table.pack(fill="both", expand=True)
+        holder, self.names_table = table_with_scroll(tab, cols, (110, 260, 460), height=14)
+        holder.pack(fill="both", expand=True)
         self.names_table.bind("<<TreeviewSelect>>", self.on_name_selected)
         self.fill_names_list()
 
@@ -620,34 +854,63 @@ class App:
 
     # ---------------- tab: timetable ----------------
     def build_timetable_tab(self):
-        self.tt_tab = ttk.Frame(self.tabs, padding=10)
+        self.tt_tab = ttk.Frame(self.tabs, padding=(0, 14, 0, 0))
         self.tabs.add(self.tt_tab, text="Timetable")
 
-        bar = ttk.Frame(self.tt_tab)
+        bar = card(self.tt_tab)
         bar.pack(fill="x")
-        ttk.Label(bar, text="Algorithm:").pack(side="left")
-        self.algo_box = ttk.Combobox(bar, values=["GA", "MA"], state="readonly", width=5)
+        b_in = tk.Frame(bar, bg=T.SURFACE)
+        b_in.pack(fill="x", padx=12, pady=6)
+        ttk.Label(b_in, text="Algorithm", style="Field.TLabel").grid(row=0, column=0, sticky="w", padx=6)
+        ttk.Label(b_in, text="View", style="Field.TLabel").grid(row=0, column=1, sticky="w", padx=6)
+        self.algo_box = ttk.Combobox(b_in, values=["GA", "MA"], state="readonly", width=6)
         self.algo_box.current(1)
-        self.algo_box.pack(side="left", padx=5)
-        ttk.Label(bar, text="View:").pack(side="left")
-        self.view_box = ttk.Combobox(bar, values=["All lectures", "By group", "By lecturer", "By room"],
+        self.algo_box.grid(row=1, column=0, padx=6)
+        self.view_box = ttk.Combobox(b_in, values=["All lectures", "By group", "By lecturer", "By room"],
                                      state="readonly", width=14)
         self.view_box.current(0)
-        self.view_box.pack(side="left", padx=5)
-        self.item_box = ttk.Combobox(bar, values=[], state="readonly", width=25)
-        self.item_box.pack(side="left", padx=5)
-        ttk.Button(bar, text="Save timetable (Excel)", command=self.save_excel).pack(side="left", padx=10)
+        self.view_box.grid(row=1, column=1, padx=6)
+        self.item_label = ttk.Label(b_in, text="Show", style="Field.TLabel")
+        self.item_label.grid(row=0, column=2, sticky="w", padx=6)
+        self.item_box = ttk.Combobox(b_in, values=[], state="readonly", width=28)
+        self.item_box.grid(row=1, column=2, padx=6)
+        ttk.Button(b_in, text="Save timetable (Excel)", style="Secondary.TButton",
+                   command=self.save_excel).grid(row=1, column=3, padx=(16, 6))
+        self.validity = tk.Label(b_in, text="", font=T.font(9, "bold"), padx=12, pady=5, bg=T.SURFACE)
+        self.validity.grid(row=1, column=5, padx=6, sticky="e")
+        b_in.grid_columnconfigure(4, weight=1)
 
         self.algo_box.bind("<<ComboboxSelected>>", lambda e: self.show_timetable())
         self.view_box.bind("<<ComboboxSelected>>", lambda e: self.on_view_changed())
         self.item_box.bind("<<ComboboxSelected>>", lambda e: self.show_timetable())
 
-        self.tt_info = ttk.Label(self.tt_tab, text="Run the algorithms first to see the timetable",
-                                 font=("Segoe UI", 10, "bold"), foreground=C_DARK)
-        self.tt_info.pack(anchor="w", pady=4)
-        self.tt_table = ttk.Treeview(self.tt_tab, show="headings")
-        style_table(self.tt_table)
-        self.tt_table.pack(fill="both", expand=True)
+        head = tk.Frame(self.tt_tab, bg=T.BG)
+        head.pack(fill="x", pady=(8, 4))
+        self.tt_title = tk.Label(head, text="Weekly timetable", bg=T.BG, fg=T.INK, font=T.font(13, "bold"))
+        self.tt_title.pack(side="left")
+        self.tt_info = tk.Label(head, text="Run the algorithms first to see the timetable", bg=T.BG,
+                                fg=T.TEXT_SECONDARY, font=T.font(10))
+        self.tt_info.pack(side="right")
+
+        # legend (bottom) is packed before the grid so the grid gets the rest of the space
+        legend_card = card(self.tt_tab)
+        legend_card.pack(side="bottom", fill="x", pady=(8, 0))
+        tk.Label(legend_card, text="Legend", bg=T.SURFACE, fg=T.INK, font=T.font(10, "bold")).pack(
+            anchor="w", padx=12, pady=(6, 0))
+        self.legend = ScrollFrame(legend_card, T.SURFACE, vertical=True, height=50)
+        self.legend.pack(fill="x", padx=8, pady=(0, 8))
+        self.legend.canvas.bind("<Configure>", lambda e: (self.legend.fit(), self.layout_legend()), add="+")
+
+        grid_card = card(self.tt_tab)
+        grid_card.pack(fill="both", expand=True)
+        self.tt_scroll = ScrollFrame(grid_card, T.SURFACE, horizontal=True, vertical=True)
+        self.tt_scroll.pack(fill="both", expand=True, padx=1, pady=1)
+        self.show_empty_state(self.tt_scroll, "Run the algorithms to see the weekly timetable here.")
+
+    def show_empty_state(self, scroll, text):
+        scroll.clear()
+        tk.Label(scroll.inner, text=text, bg=T.SURFACE, fg=T.TEXT_SECONDARY, font=T.font(11)).place(
+            relx=0.5, rely=0.45, anchor="center")
 
     def item_choices(self):
         """display text -> code, for the second combobox (groups / lecturers / rooms)."""
@@ -674,14 +937,33 @@ class App:
         self.choices = self.item_choices()
         self.item_box["values"] = list(self.choices)
         if self.choices:
+            self.item_box.configure(state="readonly")
             self.item_box.current(0)
+            self.item_label.config(text={"By group": "Group", "By lecturer": "Lecturer",
+                                         "By room": "Room"}.get(self.view_box.get(), "Show"))
         else:
             self.item_box.set("")
+            self.item_box.configure(state="disabled")
+            self.item_label.config(text="Show")
         self.show_timetable()
 
     def current_rows(self):
         best = self.results["ga_best"] if self.algo_box.get() == "GA" else self.results["ma_best"]
         return best, timetable_rows(best, self.problem)
+
+    def card_lines(self, r, mode):
+        """The text lines of one session card (display only)."""
+        n = self.active_names
+        lecturer = readable(n, "lecturers", r["lecturer"])
+        room = "Room: " + readable(n, "rooms", r["room"])
+        groups = "Group: " + ", ".join(readable(n, "groups", g) for g in r["groups"])
+        if mode == "group":
+            return [lecturer, room]
+        if mode == "lecturer":
+            return [room, groups]
+        if mode == "room":
+            return [lecturer, groups]
+        return [lecturer, room, groups]
 
     def show_timetable(self):
         if self.results is None:
@@ -689,45 +971,149 @@ class App:
         n, p = self.active_names, self.problem
         best, rows = self.current_rows()
         view = self.view_box.get()
-        self.tt_table.delete(*self.tt_table.get_children())
-
-        self.tt_info.config(text=f"Hard violations = {best['hard']}   |   Soft violations = {best['soft']}"
-                                 + ("   (valid timetable)" if best["hard"] == 0 else "   (has conflicts)"))
+        valid = best["hard"] == 0
+        self.tt_info.config(text=f"Hard violations: {best['hard']}    Soft penalties: {best['soft']}")
+        self.validity.config(text="Valid timetable" if valid else "Has conflicts",
+                             bg=T.AQUA if valid else T.PINK, fg=T.OK_TEXT if valid else T.WARN_TEXT)
 
         if view == "All lectures":
-            cols = ["Day", "Period", "Course", "Lecturer", "Groups", "Room"]
-            self.tt_table["columns"] = cols
-            for c in cols:
-                self.tt_table.heading(c, text=c)
-                self.tt_table.column(c, width=160, anchor="center")
-            for i, r in enumerate(rows):
-                add_row(self.tt_table, (
-                    day_name(r["day"]), r["period"] + 1, readable(n, "courses", r["course"]),
-                    readable(n, "lecturers", r["lecturer"]),
-                    ", ".join(readable(n, "groups", g) for g in r["groups"]),
-                    readable(n, "rooms", r["room"])), i)
-            return
-
-        code = getattr(self, "choices", {}).get(self.item_box.get())
-        if code is None:
-            return
-        course = lambda r: readable(n, "courses", r["course"])
-        if view == "By group":
-            grid = make_grid(rows, lambda r: code in r["groups"],
-                             lambda r: f"{course(r)} ({readable(n, 'lecturers', r['lecturer'])}) - {readable(n, 'rooms', r['room'])}")
-        elif view == "By lecturer":
-            grid = make_grid(rows, lambda r: r["lecturer"] == code,
-                             lambda r: f"{course(r)} - {readable(n, 'rooms', r['room'])}")
+            keep, mode, title = (lambda r: True), "all", "All lectures"
         else:
-            grid = make_grid(rows, lambda r: r["room"] == code,
-                             lambda r: f"{course(r)} ({readable(n, 'lecturers', r['lecturer'])})")
-        cols, table = grid_to_table(grid, p["num_days"], p["periods_per_day"])
-        self.tt_table["columns"] = cols
-        for c in cols:
-            self.tt_table.heading(c, text=c)
-            self.tt_table.column(c, width=220, anchor="center")
-        for i, values in enumerate(table):
-            add_row(self.tt_table, values, i)
+            code = self.choices.get(self.item_box.get())
+            if code is None:
+                return
+            if view == "By group":
+                keep, mode = (lambda r: code in r["groups"]), "group"
+            elif view == "By lecturer":
+                keep, mode = (lambda r: r["lecturer"] == code), "lecturer"
+            else:
+                keep, mode = (lambda r: r["room"] == code), "room"
+            title = f"{view[3:].capitalize()}: {self.item_box.get()}"
+        self.tt_title.config(text=title)
+
+        course_index = {cid: i for i, cid in enumerate(p["courses"]["course_id"])}
+        cells, used = {}, {}
+        for r in rows:
+            if not keep(r):
+                continue
+            fill, stripe = T.course_color(course_index.get(r["course"], 0))
+            name = readable(n, "courses", r["course"])
+            cells.setdefault((r["day"], r["period"]), []).append(
+                {"title": name, "lines": self.card_lines(r, mode), "fill": fill, "stripe": stripe})
+            used[name] = (fill, stripe)
+        self.render_grid(cells, p["num_days"], p["periods_per_day"])
+        self.legend_items = sorted((name, fs[0], fs[1]) for name, fs in used.items())
+        self.legend_cols = 0
+        self.layout_legend()
+
+    def render_grid(self, cells, num_days, periods):
+        """Days are ROWS, time slots are COLUMNS."""
+        sf = self.tt_scroll
+        sf.clear()
+        g = sf.inner
+        wrap = self.COL_W - 34
+        g.grid_columnconfigure(0, minsize=100)
+        tk.Label(g, text="Day / Time", bg=T.PERIWINKLE_DEEP, fg=T.TEXT_ON_DARK, font=T.font(10, "bold"),
+                 pady=12).grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
+        for p, (start, end) in enumerate(T.time_labels(periods)):
+            g.grid_columnconfigure(p + 1, weight=1, minsize=self.COL_W)
+            tk.Label(g, text=f"{start}\n- {end}", bg=T.BUTTON, fg=T.TEXT_ON_DARK, font=T.font(10, "bold"),
+                     pady=6).grid(row=0, column=p + 1, sticky="nsew", padx=2, pady=2)
+        for d in range(num_days):
+            g.grid_rowconfigure(d + 1, weight=1, minsize=80)
+            tk.Label(g, text=day_name(d), bg=T.HEADER_BG, fg=T.INK, font=T.font(10, "bold"),
+                     anchor="n", pady=14).grid(row=d + 1, column=0, sticky="nsew", padx=2, pady=2)
+            for p in range(periods):
+                items = cells.get((d, p))
+                if not items:
+                    empty = tk.Frame(g, bg=T.EMPTY_SLOT, highlightthickness=1, highlightbackground=T.DIVIDER)
+                    empty.grid(row=d + 1, column=p + 1, sticky="nsew", padx=2, pady=2)
+                    tk.Label(empty, text="Free", bg=T.EMPTY_SLOT, fg=T.EMPTY_SLOT_TEXT,
+                             font=T.font(9)).place(relx=0.5, rely=0.5, anchor="center")
+                    continue
+                slot = tk.Frame(g, bg=T.SURFACE, highlightthickness=1, highlightbackground=T.BORDER)
+                slot.grid(row=d + 1, column=p + 1, sticky="nsew", padx=2, pady=2)
+                for item in items:
+                    box = tk.Frame(slot, bg=item["fill"])
+                    box.pack(fill="x", padx=4, pady=3)
+                    tk.Frame(box, bg=item["stripe"], width=5).pack(side="left", fill="y")
+                    body = tk.Frame(box, bg=item["fill"])
+                    body.pack(side="left", fill="both", expand=True, padx=8, pady=6)
+                    tk.Label(body, text=item["title"], bg=item["fill"], fg=T.INK, font=T.font(9, "bold"),
+                             wraplength=wrap, justify="left", anchor="w").pack(fill="x")
+                    tk.Label(body, text="\n".join(item["lines"]), bg=item["fill"], fg=T.INK_SOFT,
+                             font=T.font(8), wraplength=wrap, justify="left", anchor="w").pack(fill="x")
+
+    def layout_legend(self):
+        """Place the legend swatches in as many columns as fit the width."""
+        inner = self.legend.inner
+        width = max(self.legend.canvas.winfo_width(), 300)
+        cols = max(1, width // 235)
+        if cols == self.legend_cols and inner.winfo_children():
+            return
+        self.legend_cols = cols
+        for child in inner.winfo_children():
+            child.destroy()
+        for i, (name, fill, stripe) in enumerate(self.legend_items):
+            item = tk.Frame(inner, bg=T.SURFACE)
+            item.grid(row=i // cols, column=i % cols, sticky="w", padx=(6, 14), pady=2)
+            tk.Frame(item, bg=fill, width=16, height=16, highlightthickness=2,
+                     highlightbackground=stripe).pack(side="left")
+            tk.Label(item, text=name, bg=T.SURFACE, fg=T.TEXT, font=T.font(9)).pack(side="left", padx=6)
+        if not self.legend_items:
+            tk.Label(inner, text="Course colours appear here after you run the algorithms.", bg=T.SURFACE,
+                     fg=T.TEXT_SECONDARY, font=T.font(9)).grid(row=0, column=0, sticky="w", padx=6)
+
+    # ---------------- Excel export ----------------
+    def style_excel(self, writer, flat_name, grid_names):
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+        hexc = lambda c: c.lstrip("#")
+        side = Side(style="thin", color=hexc(T.BORDER))
+        border = Border(left=side, right=side, top=side, bottom=side)
+        head_fill = PatternFill("solid", fgColor=hexc(T.BUTTON))
+        head_font = Font(bold=True, color=hexc(T.CREAM), name="Calibri", size=11)
+        day_fill = PatternFill("solid", fgColor=hexc(T.HEADER_BG))
+        busy_fill = PatternFill("solid", fgColor=hexc(T.mix(T.SKY, T.CREAM, 0.55)))
+        free_fill = PatternFill("solid", fgColor=hexc(T.EMPTY_SLOT))
+        center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        top_left = Alignment(horizontal="left", vertical="top", wrap_text=True)
+
+        ws = writer.sheets[flat_name]
+        for cell in ws[1]:
+            cell.fill, cell.font, cell.alignment, cell.border = head_fill, head_font, center, border
+        for col in ws.columns:
+            longest = max(len(str(c.value)) if c.value is not None else 0 for c in col)
+            ws.column_dimensions[col[0].column_letter].width = min(max(longest + 4, 12), 48)
+        for r_idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
+            for cell in row:
+                cell.border, cell.alignment = border, top_left
+                if r_idx % 2 == 1:
+                    cell.fill = free_fill
+        ws.row_dimensions[1].height = 24
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+
+        for name in grid_names:
+            ws = writer.sheets[name]
+            ws.column_dimensions["A"].width = 16
+            for cell in ws[1]:
+                cell.fill, cell.font, cell.alignment, cell.border = head_fill, head_font, center, border
+            ws.row_dimensions[1].height = 26
+            for r_idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
+                most = 1
+                for c_idx, cell in enumerate(row):
+                    cell.border = border
+                    if c_idx == 0:
+                        cell.fill, cell.font, cell.alignment = day_fill, Font(bold=True, color=hexc(T.INK)), center
+                        continue
+                    ws.column_dimensions[cell.column_letter].width = 30
+                    if cell.value:
+                        cell.fill, cell.alignment = busy_fill, top_left
+                        most = max(most, sum(len(part) // 30 + 1 for part in str(cell.value).split(" / ")))
+                    else:
+                        cell.fill, cell.alignment = free_fill, center
+                ws.row_dimensions[r_idx].height = max(48, 16 * most)
+            ws.freeze_panes = "B2"
 
     def save_excel(self):
         if self.results is None:
@@ -744,29 +1130,100 @@ class App:
                 text = text.replace(ch, " ")
             return text[:31]
 
+        labels = T.time_labels(p["periods_per_day"])
         flat = pd.DataFrame([{
             "Day": day_name(r["day"]), "Period": r["period"] + 1,
+            "Time": f"{labels[r['period']][0]} - {labels[r['period']][1]}" if r["period"] < len(labels) else "",
             "Course": readable(n, "courses", r["course"]), "Lecturer": readable(n, "lecturers", r["lecturer"]),
             "Groups": ", ".join(readable(n, "groups", g) for g in r["groups"]),
             "Room": readable(n, "rooms", r["room"])} for r in rows])
         try:
-            with pd.ExcelWriter(path) as writer:
+            grid_names = []
+            with pd.ExcelWriter(path, engine="openpyxl") as writer:
                 flat.to_excel(writer, sheet_name="All lectures", index=False)
                 for g in p["curricula"]["group_id"]:
                     grid = make_grid(rows, lambda r: g in r["groups"],
                                      lambda r: f"{readable(n, 'courses', r['course'])} ({readable(n, 'lecturers', r['lecturer'])}) - {readable(n, 'rooms', r['room'])}")
-                    cols, table = grid_to_table(grid, p["num_days"], p["periods_per_day"])
-                    pd.DataFrame(table, columns=cols).to_excel(
-                        writer, sheet_name=sheet_name("Group " + readable(n, "groups", g)), index=False)
+                    cols, table = grid_to_days_table(grid, p["num_days"], p["periods_per_day"])
+                    name = sheet_name("Group " + readable(n, "groups", g))
+                    pd.DataFrame(table, columns=cols).to_excel(writer, sheet_name=name, index=False)
+                    grid_names.append(name)
                 for lec in sorted(p["courses"]["lecturer_id"].unique()):
                     grid = make_grid(rows, lambda r: r["lecturer"] == lec,
                                      lambda r: f"{readable(n, 'courses', r['course'])} - {readable(n, 'rooms', r['room'])}")
-                    cols, table = grid_to_table(grid, p["num_days"], p["periods_per_day"])
-                    pd.DataFrame(table, columns=cols).to_excel(
-                        writer, sheet_name=sheet_name("Lecturer " + readable(n, "lecturers", lec)), index=False)
+                    cols, table = grid_to_days_table(grid, p["num_days"], p["periods_per_day"])
+                    name = sheet_name("Lecturer " + readable(n, "lecturers", lec))
+                    pd.DataFrame(table, columns=cols).to_excel(writer, sheet_name=name, index=False)
+                    grid_names.append(name)
+                self.style_excel(writer, "All lectures", grid_names)
             messagebox.showinfo("Done", "File saved")
         except Exception as e:
             messagebox.showerror("Error", f"{e}\n(If the error mentions openpyxl, run: pip install openpyxl)")
+
+    # ---------------- tab: dashboard ----------------
+    def build_dashboard_tab(self):
+        self.dash_tab = ttk.Frame(self.tabs, padding=(0, 14, 0, 0))
+        self.tabs.add(self.dash_tab, text="Dashboard")
+        self.dash_body = tk.Frame(self.dash_tab, bg=T.BG)
+        self.dash_body.pack(fill="both", expand=True)
+        self.update_dashboard()
+
+    def update_dashboard(self):
+        for child in self.dash_body.winfo_children():
+            child.destroy()
+        self.dash_canvases = []
+        r = self.results
+        if r is None:
+            empty = card(self.dash_body)
+            empty.pack(fill="both", expand=True)
+            tk.Label(empty, text="Run the algorithms to see the results dashboard.", bg=T.SURFACE,
+                     fg=T.TEXT_SECONDARY, font=T.font(11)).place(relx=0.5, rely=0.45, anchor="center")
+            return
+
+        ga, ma = r["ga_best"], r["ma_best"]
+        metrics = [  # title, GA value, MA value, text, which is better ("high", "low" or None)
+            ("Best fitness", ga["fitness"], ma["fitness"], fmt_number, "high"),
+            ("Hard violations", ga["hard"], ma["hard"], fmt_number, "low"),
+            ("Soft penalties", ga["soft"], ma["soft"], fmt_number, "low"),
+            ("Execution time", r["ga_time"], r["ma_time"], lambda v: f"{v:.1f} s", "low"),
+            ("Best generation", best_generation(r["ga_history"]), best_generation(r["ma_history"]),
+             fmt_number, None),
+        ]
+        row = tk.Frame(self.dash_body, bg=T.BG)
+        row.pack(fill="x")
+        for i, (title, a, b, fmt, better) in enumerate(metrics):
+            row.grid_columnconfigure(i, weight=1, uniform="kpi")
+            box = card(row)
+            box.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0 if i == len(metrics) - 1 else 6))
+            tk.Label(box, text=title, bg=T.SURFACE, fg=T.TEXT_SECONDARY, font=T.font(10)).pack(
+                anchor="w", padx=14, pady=(12, 4))
+            for label, value, color in (("GA", a, T.GA_COLOR), ("MA", b, T.MA_COLOR)):
+                other = b if label == "GA" else a
+                wins = (better == "high" and value > other) or (better == "low" and value < other)
+                line = tk.Frame(box, bg=T.SURFACE)
+                line.pack(fill="x", padx=14, pady=2)
+                tk.Frame(line, bg=color, width=10, height=10).pack(side="left", padx=(0, 8))
+                tk.Label(line, text=label, bg=T.SURFACE, fg=T.TEXT_SECONDARY, font=T.font(9, "bold"),
+                         width=3, anchor="w").pack(side="left")
+                tk.Label(line, text=fmt(value), bg=T.SURFACE, fg=T.INK,
+                         font=T.font(15 if wins else 13, "bold" if wins else "normal")).pack(side="left", padx=4)
+                if wins:
+                    tk.Label(line, text="better", bg=T.AQUA, fg=T.OK_TEXT, font=T.font(8, "bold"),
+                             padx=6).pack(side="left", padx=4)
+            tk.Frame(box, bg=T.SURFACE, height=10).pack()
+
+        chart_card = card(self.dash_body)
+        chart_card.pack(fill="both", expand=True, pady=(12, 0))
+        self.embed_figure(chart_card, graph_comparison(r), self.dash_canvases)
+
+    def embed_figure(self, parent, fig, store):
+        canvas = FigureCanvasTkAgg(fig, master=parent)
+        widget = canvas.get_tk_widget()
+        widget.configure(bg=T.SURFACE, highlightthickness=0)
+        widget.pack(fill="both", expand=True, padx=10, pady=10)
+        canvas.draw()
+        attach_hover(canvas, fig)
+        store.append(canvas)
 
     # ---------------- run ----------------
     def run(self):
@@ -783,32 +1240,43 @@ class App:
             messagebox.showerror("Data error", str(e))
             return
 
-        self.status.config(text="Running... please wait")
+        self.set_status("Running... please wait", "busy")
+        self.run_button.state(["disabled"])
+        self.progress.configure(mode="indeterminate")
+        self.progress.start(12)
         self.root.update()
         try:
             results = run_both(problem, population, generations)
         except RuntimeError as e:
             messagebox.showerror("Error", f"Could not build an initial timetable for this data.\nTry adding more rooms or periods.\n{e}")
-            self.status.config(text="Failed")
+            self.set_status("Failed", "warn")
             return
+        finally:
+            self.progress.stop()
+            self.progress.configure(mode="determinate", value=0)
+            self.run_button.state(["!disabled"])
 
         self.problem, self.results, self.active_names = problem, results, names
         self.draw_graphs()
+        self.update_dashboard()
         self.on_view_changed()
         self.tabs.select(self.tt_tab)
-        self.status.config(text=f"Done. GA hard={results['ga_best']['hard']} | MA hard={results['ma_best']['hard']}")
+        both_ok = results["ga_best"]["hard"] == 0 and results["ma_best"]["hard"] == 0
+        self.set_status(f"Done. GA hard={results['ga_best']['hard']} | MA hard={results['ma_best']['hard']}",
+                        "ok" if both_ok else "warn")
 
     def draw_graphs(self):
         for frame in self.graph_frames:
             self.tabs.forget(frame)
             frame.destroy()
         self.graph_frames = []
+        self.graph_canvases = []
         for title, make_graph in GRAPHS:
-            frame = ttk.Frame(self.tabs)
+            frame = ttk.Frame(self.tabs, padding=(0, 14, 0, 0))
             self.tabs.add(frame, text=title)
-            canvas = FigureCanvasTkAgg(make_graph(self.results), master=frame)
-            canvas.draw()
-            canvas.get_tk_widget().pack(fill="both", expand=True)
+            holder = card(frame)
+            holder.pack(fill="both", expand=True)
+            self.embed_figure(holder, make_graph(self.results), self.graph_canvases)
             self.graph_frames.append(frame)
 
 
