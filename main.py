@@ -9,6 +9,7 @@ from memetic_algorithm import run_memetic_algorithm
 
 from chromosome import create_initial_population
 from fitness import calculate_fitness
+from fast_fitness import make_fast_fitness
 from constraints import (
     build_session_map,
     build_course_curricula_map
@@ -103,6 +104,22 @@ if __name__ == "__main__":
     print(f"Initial Fitness: {fitness:.8f}")
     print("Initial Hard Violations:", hard_violations)
     print("Initial Soft Penalties:", soft_penalties)
+
+    # Compare Normal Fitness with Fast Fitness
+    print("\n========== FITNESS COMPARISON ==========")
+
+    fast_fitness = make_fast_fitness(
+        problem,
+        sessions_map,
+        course_curricula_map
+    )
+
+    normal_result = (fitness, hard_violations, soft_penalties)
+    fast_result = fast_fitness(population[0])
+
+    print("Normal Fitness:", normal_result)
+    print("Fast Fitness:", fast_result)
+    print("Match:", normal_result == fast_result)
 
     # Save input data
     save_as_csv(

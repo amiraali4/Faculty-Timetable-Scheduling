@@ -24,6 +24,7 @@ def make_fast_fitness(problem, sessions_map, course_curricula_map):
         course_days = {}
         course_count = {}
         session_count = {}
+        group_periods = {}
         hard = 0
         soft = 0
 
@@ -46,6 +47,8 @@ def make_fast_fitness(problem, sessions_map, course_curricula_map):
                 if key in group_slots:
                     hard += 1
                 group_slots.add(key)
+                
+                group_periods.setdefault((g.day, group_id), set()).add(g.period)
 
             if (course_id, slot) in unavailable:
                 hard += 1
@@ -63,6 +66,15 @@ def make_fast_fitness(problem, sessions_map, course_curricula_map):
 
         for sid in session_data:
             hard += abs(1 - session_count.get(sid, 0))
+            
+        for periods in group_periods.values():
+            sorted_periods = sorted(periods)
+
+            for i in range(1, len(sorted_periods)):
+                gap = sorted_periods[i] - sorted_periods[i - 1] - 1
+
+                if gap >= 2:
+                    soft += gap
 
         fitness = 1 / (1 + hard * 1000 + soft)
         return fitness, hard, soft

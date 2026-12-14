@@ -167,3 +167,34 @@ def check_weekly_hours(chromosome, sessions_map, courses_df):
         violations += abs(required_hours - actual_hours)
 
     return violations
+
+def check_student_schedule_gaps(chromosome, sessions_map, course_curricula_map):
+
+    group_schedule = {}
+
+    for gene in chromosome.genes:
+        session = sessions_map[gene.session_id]
+        course_id = session.course_id
+
+        curricula_ids = course_curricula_map.get(course_id, [])
+
+        for group_id in curricula_ids:
+            key = (gene.day, group_id)
+
+            if key not in group_schedule:
+                group_schedule[key] = set()
+
+            group_schedule[key].add(gene.period)
+
+    penalty = 0
+
+    for periods in group_schedule.values():
+        sorted_periods = sorted(periods)
+
+        for i in range(1, len(sorted_periods)):
+            gap = sorted_periods[i] - sorted_periods[i - 1] - 1
+
+            if gap >= 2:
+                penalty += gap
+
+    return penalty
